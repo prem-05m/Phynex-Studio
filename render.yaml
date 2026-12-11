@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: phynex-studio
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: MAX_UPLOAD_MB
+        value: "500"
+      - key: MAX_CONCURRENT_RENDERS
+        value: "2"
+      - key: UPLOAD_DIR
+        value: /app/uploads
+      - key: OUTPUT_DIR
+        value: /app/outputs

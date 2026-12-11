@@ -531,3 +531,27 @@ def api_serve_audio(project_id: str):
 @app.get("/api/health")
 def health():
     return get_system_health()
+
+
+# ── Production Frontend SPA Serving ───────────────────────────────────────────
+
+_default_dist = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
+FRONTEND_DIST_DIR = Path(os.environ.get("FRONTEND_DIST_DIR", str(_default_dist)))
+
+if FRONTEND_DIST_DIR.exists() and (FRONTEND_DIST_DIR / "index.html").exists():
+    assets_dir = FRONTEND_DIST_DIR / "assets"
+    if assets_dir.exists():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
+
+    @app.get("/{full_path:path}")
+    def serve_spa(full_path: str):
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(404, "API endpoint not found")
+        candidate = (FRONTEND_DIST_DIR / full_path).resolve()
+        try:
+            candidate.relative_to(FRONTEND_DIST_DIR.resolve())
+            if full_path and candidate.is_file():
+                return FileResponse(str(candidate))
+        except ValueError:
+            pass
+        return FileResponse(str(FRONTEND_DIST_DIR / "index.html"))
