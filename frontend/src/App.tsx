@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Film, FileText, Home } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Film, FileText, Home, Sparkles } from 'lucide-react';
 import { HomePage } from './pages/HomePage';
 import { LrcGeneratorPage } from './pages/LrcGeneratorPage';
 import { Dashboard } from './pages/Dashboard';
@@ -22,12 +22,19 @@ interface AppState {
 
 export default function App() {
   const { toasts, show: showToast, dismiss } = useToast();
+  const [scrolled, setScrolled] = useState(false);
   const [state, setState] = useState<AppState>({
     page: 'home',
     projectId: null,
     project: null,
     exportStyle: DEFAULT_STYLE,
   });
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 18);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   function goTo(page: AppPage, projectId?: string, project?: Project) {
     setState((s) => ({
@@ -63,104 +70,140 @@ export default function App() {
     page === 'dashboard' || page === 'upload' || page === 'editor' || page === 'render';
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg-base)' }}>
-      {/* Top nav bar */}
-      <nav style={{
-        height: 56, display: 'flex', alignItems: 'center', paddingInline: 24, gap: 16,
-        borderBottom: '1px solid var(--border)',
-        background: 'rgba(13,13,18,0.9)',
-        backdropFilter: 'blur(12px)',
-        position: 'sticky', top: 0, zIndex: 100,
-      }}>
-        <button
-          onClick={() => goTo('home')}
-          style={{
-            background: 'none', border: 'none', cursor: 'pointer',
-            display: 'flex', alignItems: 'center', gap: 10,
-          }}
-        >
-          <div style={{
-            width: 32, height: 32, borderRadius: 8,
-            background: 'linear-gradient(135deg, #8b5cf6, #3b82f6)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <Film size={17} color="white" />
-          </div>
-          <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', fontFamily: "'Space Grotesk', sans-serif" }}>
-            <span className="gradient-text">Phynex</span> Studio
-          </span>
-        </button>
-
-        {/* Quick mode switcher */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 8 }}>
+    <div style={{ minHeight: '100vh' }}>
+      {/* Dynamic Floating Full-Curved Liquid Glass Navbar */}
+      <div className={`floating-nav-wrap ${scrolled ? 'scrolled' : ''}`}>
+        <nav className="floating-nav-pill" aria-label="Main navigation">
+          {/* Brand */}
           <button
-            className={`nav-link ${page === 'home' ? 'active' : ''}`}
-            style={{ padding: '6px 12px', fontSize: 13 }}
             onClick={() => goTo('home')}
+            style={{
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              padding: '2px 4px',
+            }}
           >
-            <Home size={14} /> Home
+            <div style={{
+              width: 34,
+              height: 34,
+              borderRadius: '9999px',
+              background: 'linear-gradient(135deg, #8b5cf6, #06b6d4)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.4), 0 4px 14px rgba(6, 182, 212, 0.3)',
+            }}>
+              <Film size={16} color="white" />
+            </div>
+            <span style={{
+              fontSize: 16,
+              fontWeight: 700,
+              color: 'var(--text-primary)',
+              fontFamily: "'Space Grotesk', sans-serif",
+              letterSpacing: '-0.01em',
+            }}>
+              <span className="gradient-text">Phynex</span> Studio
+            </span>
           </button>
-          <button
-            className={`nav-link ${page === 'lrc-generator' ? 'active' : ''}`}
-            style={{ padding: '6px 12px', fontSize: 13 }}
-            onClick={() => goTo('lrc-generator')}
-          >
-            <FileText size={14} /> TXT → LRC
-          </button>
-          <button
-            className={`nav-link ${isStudioSection ? 'active' : ''}`}
-            style={{ padding: '6px 12px', fontSize: 13 }}
-            onClick={() => goTo('dashboard')}
-          >
-            <Film size={14} /> LRC + Audio
-          </button>
-        </div>
 
-        <div style={{ flex: 1 }} />
-
-        {/* Breadcrumb for LRC + Audio Studio */}
-        {isStudioSection && (
-          <div style={{ display: 'flex', gap: 8, fontSize: 13, color: 'var(--text-muted)', alignItems: 'center' }}>
-            <span
-              style={{ cursor: 'pointer', color: page === 'dashboard' ? 'var(--text-primary)' : 'var(--text-muted)' }}
+          {/* Curved Capsule Mode Switcher */}
+          <div className="floating-nav-track">
+            <button
+              className={`floating-nav-tab ${page === 'home' ? 'active' : ''}`}
+              onClick={() => goTo('home')}
+            >
+              <Home size={14} /> Home
+            </button>
+            <button
+              className={`floating-nav-tab ${page === 'lrc-generator' ? 'active' : ''}`}
+              onClick={() => goTo('lrc-generator')}
+            >
+              <FileText size={14} /> TXT → LRC
+            </button>
+            <button
+              className={`floating-nav-tab ${isStudioSection ? 'active' : ''}`}
               onClick={() => goTo('dashboard')}
             >
-              Dashboard
-            </span>
-            {page !== 'dashboard' && (
-              <>
-                <span>›</span>
-                <span
-                  style={{ cursor: 'pointer', color: page === 'upload' ? 'var(--text-primary)' : 'var(--text-muted)' }}
-                  onClick={() => projectId && goTo('upload', projectId)}
-                >
-                  Upload
-                </span>
-              </>
-            )}
-            {(page === 'editor' || page === 'render') && (
-              <>
-                <span>›</span>
-                <span
-                  style={{ cursor: 'pointer', color: page === 'editor' ? 'var(--text-primary)' : 'var(--text-muted)' }}
-                  onClick={() => projectId && goTo('editor', projectId)}
-                >
-                  Editor
-                </span>
-              </>
-            )}
-            {page === 'render' && (
-              <>
-                <span>›</span>
-                <span style={{ color: 'var(--text-primary)' }}>Export</span>
-              </>
-            )}
+              <Film size={14} /> LRC + Audio
+            </button>
           </div>
-        )}
-      </nav>
+
+          <div style={{ flex: 1 }} />
+
+          {/* Dynamic Right Status / Breadcrumb Pill */}
+          {isStudioSection ? (
+            <div style={{
+              display: 'flex',
+              gap: 8,
+              fontSize: 12,
+              color: 'var(--text-muted)',
+              alignItems: 'center',
+              padding: '6px 14px',
+              borderRadius: 9999,
+              background: 'rgba(255, 255, 255, 0.04)',
+              border: '1px solid rgba(255, 255, 255, 0.08)',
+            }}>
+              <span
+                style={{ cursor: 'pointer', color: page === 'dashboard' ? 'var(--text-primary)' : 'var(--text-muted)', fontWeight: page === 'dashboard' ? 600 : 400 }}
+                onClick={() => goTo('dashboard')}
+              >
+                Dashboard
+              </span>
+              {page !== 'dashboard' && (
+                <>
+                  <span>›</span>
+                  <span
+                    style={{ cursor: 'pointer', color: page === 'upload' ? 'var(--text-primary)' : 'var(--text-muted)', fontWeight: page === 'upload' ? 600 : 400 }}
+                    onClick={() => projectId && goTo('upload', projectId)}
+                  >
+                    Upload
+                  </span>
+                </>
+              )}
+              {(page === 'editor' || page === 'render') && (
+                <>
+                  <span>›</span>
+                  <span
+                    style={{ cursor: 'pointer', color: page === 'editor' ? 'var(--text-primary)' : 'var(--text-muted)', fontWeight: page === 'editor' ? 600 : 400 }}
+                    onClick={() => projectId && goTo('editor', projectId)}
+                  >
+                    Editor
+                  </span>
+                </>
+              )}
+              {page === 'render' && (
+                <>
+                  <span>›</span>
+                  <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>Export</span>
+                </>
+              )}
+            </div>
+          ) : (
+            <div style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 14px',
+              borderRadius: 9999,
+              fontSize: 12,
+              fontWeight: 500,
+              color: page === 'lrc-generator' ? '#a5f3fc' : 'var(--text-secondary)',
+              background: page === 'lrc-generator' ? 'rgba(6, 182, 212, 0.12)' : 'rgba(255, 255, 255, 0.04)',
+              border: `1px solid ${page === 'lrc-generator' ? 'rgba(34, 211, 238, 0.28)' : 'rgba(255, 255, 255, 0.08)'}`,
+            }}>
+              <Sparkles size={13} color={page === 'lrc-generator' ? '#22d3ee' : '#c4b5fd'} />
+              <span>{page === 'lrc-generator' ? 'Real-Time LRC Sync' : 'Liquid Studio'}</span>
+            </div>
+          )}
+        </nav>
+      </div>
 
       {/* Page content */}
-      <main>
+      <main style={{ paddingTop: 12 }}>
         {page === 'home' && (
           <HomePage
             onSelectTxtToLrc={() => goTo('lrc-generator')}

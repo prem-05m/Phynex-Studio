@@ -445,14 +445,28 @@ export function LrcGeneratorPage({
   ]);
 
   // Karaoke preview lines parsed from generatedLrc for the converted stage
+  // Preserves multi-line continuation lines belonging to a timestamped lyric block
   const convertedPreviewLines: LrcLine[] = useMemo(() => {
     if (stage !== 'converted') return [];
     const out: LrcLine[] = [];
     const raw = generatedLrc.split('\n');
     const tsRe = /\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]/g;
+    const metaRe = /^\[[a-zA-Z]{2,10}:.*\]$/;
+    let lastGroupStartIdx = -1;
+
     raw.forEach((line, idx) => {
       const matches = [...line.matchAll(tsRe)];
-      if (!matches.length) return;
+      if (!matches.length) {
+        const trimmed = line.trim();
+        if (lastGroupStartIdx >= 0 && trimmed && !metaRe.test(trimmed)) {
+          for (let i = lastGroupStartIdx; i < out.length; i++) {
+            out[i].text = out[i].text ? `${out[i].text}\n${line}` : line;
+          }
+        }
+        return;
+      }
+
+      lastGroupStartIdx = out.length;
       const text = line.replace(tsRe, '').trim();
       for (const m of matches) {
         const mm = parseInt(m[1], 10);
@@ -928,10 +942,10 @@ export function LrcGeneratorPage({
             style={{
               padding: '18px 22px',
               position: 'sticky',
-              top: 66,
+              top: 84,
               zIndex: 40,
-              background: 'rgba(19, 19, 28, 0.95)',
-              backdropFilter: 'blur(20px)',
+              background: 'linear-gradient(145deg, rgba(22, 26, 48, 0.78) 0%, rgba(12, 16, 32, 0.82) 100%)',
+              backdropFilter: 'blur(32px) saturate(200%)',
             }}
           >
             {/* Audio Transport Row */}
@@ -1014,14 +1028,14 @@ export function LrcGeneratorPage({
               </div>
             </div>
 
-            {/* Active Line Banner + Next Line / Convert Button */}
+            {/* Selected Audio Info + Next Line / Convert Button */}
             <div style={{
-              display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between',
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
               gap: 16, flexWrap: 'wrap',
               paddingTop: 14, borderTop: '1px solid var(--border)',
             }}>
-              <div style={{ flex: 1, minWidth: 260 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+              <div style={{ flex: 1, minWidth: 260, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   <span className="badge badge-purple">
                     Line {activeIdx + 1} / {lines.length}
                   </span>
@@ -1029,18 +1043,41 @@ export function LrcGeneratorPage({
                     {stampedCount} of {lines.length} lines timed
                   </span>
                 </div>
-                <p style={{
-                  margin: 0,
-                  fontSize: 17,
-                  fontWeight: 700,
-                  lineHeight: 1.5,
-                  color: 'var(--text-primary)',
-                  whiteSpace: 'pre-wrap',
-                  overflowWrap: 'anywhere',
-                  wordBreak: 'break-word',
-                }}>
-                  {lines[activeIdx]?.text || '(instrumental break)'}
-                </p>
+
+                {audioFile && (
+                  <div style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: '7px 12px',
+                    borderRadius: 12,
+                    background: 'rgba(255, 255, 255, 0.05)',
+                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    maxWidth: '100%',
+                    width: 'fit-content',
+                  }}>
+                    <FileAudio size={16} color="#67e8f9" style={{ flexShrink: 0 }} />
+                    <span style={{
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color: 'var(--text-primary)',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      maxWidth: 320,
+                    }}>
+                      {audioFile.name}
+                    </span>
+                    <span className="badge badge-blue" style={{ textTransform: 'none', fontSize: 11 }}>
+                      {formatBytes(audioFile.size)}
+                    </span>
+                    {duration > 0 && (
+                      <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontFamily: 'monospace' }}>
+                        {formatClockMs(duration)}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -1222,44 +1259,66 @@ export function LrcGeneratorPage({
                     </span>
 
                     {isEditing ? (
-                      <>
-                        <input
-                          className="input"
-                          style={{ width: 104, fontFamily: 'monospace', fontSize: 12, padding: '5px 8px' }}
-                          value={editLineTs}
-                          onChange={(e) => setEditLineTs(e.target.value)}
-                          placeholder="00:00.00"
-                          onClick={(e) => e.stopPropagation()}
-                        />
-                        <input
-                          className="input"
-                          style={{ flex: 1, fontSize: 13, padding: '5px 8px' }}
-                          value={editLineText}
-                          onChange={(e) => setEditLineText(e.target.value)}
-                          onClick={(e) => e.stopPropagation()}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') commitEditLine(line.id);
-                            if (e.key === 'Escape') setEditingLineId(null);
-                          }}
-                          autoFocus
-                        />
-                        <button
-                          type="button"
-                          className="btn-primary"
-                          style={{ padding: '5px 10px', fontSize: 12 }}
-                          onClick={(e) => { e.stopPropagation(); commitEditLine(line.id); }}
-                        >
-                          <Check size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          style={{ padding: '5px 10px', fontSize: 12 }}
-                          onClick={(e) => { e.stopPropagation(); setEditingLineId(null); }}
-                        >
-                          <X size={13} />
-                        </button>
-                      </>
+                      <div
+                        style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                          <input
+                            className="input"
+                            style={{ width: 108, fontFamily: 'monospace', fontSize: 12, padding: '6px 9px', flexShrink: 0 }}
+                            value={editLineTs}
+                            onChange={(e) => setEditLineTs(e.target.value)}
+                            placeholder="00:00.00"
+                          />
+                          <textarea
+                            className="input"
+                            style={{
+                              flex: 1,
+                              fontSize: 14,
+                              lineHeight: 1.55,
+                              padding: '7px 10px',
+                              resize: 'vertical',
+                              minHeight: 68,
+                            }}
+                            rows={Math.max(2, Math.min(10, editLineText.split('\n').length + 1))}
+                            value={editLineText}
+                            onChange={(e) => setEditLineText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                                e.preventDefault();
+                                commitEditLine(line.id);
+                              }
+                              if (e.key === 'Escape') {
+                                e.preventDefault();
+                                setEditingLineId(null);
+                              }
+                            }}
+                            autoFocus
+                          />
+                          <button
+                            type="button"
+                            className="btn-primary"
+                            style={{ padding: '7px 12px', fontSize: 12 }}
+                            onClick={() => commitEditLine(line.id)}
+                            title="Save changes (Ctrl+Enter)"
+                          >
+                            <Check size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            style={{ padding: '7px 12px', fontSize: 12 }}
+                            onClick={() => setEditingLineId(null)}
+                            title="Cancel (Esc)"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                        <span style={{ fontSize: 11, color: 'var(--text-secondary)', paddingLeft: 116 }}>
+                          Press <code>Enter</code> to break into next sub-line inside this same line · <code>Ctrl+Enter</code> or <code>✓</code> to save
+                        </span>
+                      </div>
                     ) : (
                       <>
                         <span
