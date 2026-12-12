@@ -65,7 +65,9 @@ export function LrcGeneratorPage({
     album: '',
     by: '',
   });
-  const [showMetadata, setShowMetadata] = useState(false);
+  const [showMetadata, setShowMetadata] = useState(true);
+  const [titleManuallyEdited, setTitleManuallyEdited] = useState(false);
+  const [artistManuallyEdited, setArtistManuallyEdited] = useState(false);
 
   // Audio state
   const [audioFile, setAudioFile] = useState<File | null>(null);
@@ -150,6 +152,14 @@ export function LrcGeneratorPage({
     return parseLyricsInput(rawLyrics, keepBlankLines).length;
   }, [rawLyrics, keepBlankLines]);
 
+  const updateRawLyrics = useCallback((nextText: string) => {
+    setRawLyrics(nextText);
+    if (!titleManuallyEdited) {
+      const firstLine = parseLyricsInput(nextText, false)[0]?.text ?? '';
+      setMetadata((m) => (m.title === firstLine ? m : { ...m, title: firstLine }));
+    }
+  }, [titleManuallyEdited]);
+
   const handleSelectAudio = useCallback((file: File) => {
     if (!file.type.startsWith('audio/') && !/\.(mp3|wav|m4a|aac|ogg|flac|opus|webm|wma)$/i.test(file.name)) {
       showToast('Please select a valid audio file (MP3, WAV, M4A, OGG, FLAC, etc.).', 'error');
@@ -164,10 +174,12 @@ export function LrcGeneratorPage({
     setCurrentTime(0);
     setIsPlaying(false);
 
-    // Auto-fill title if empty
-    const baseTitle = file.name.replace(/\.[^/.]+$/, '');
-    setMetadata((m) => (m.title.trim() ? m : { ...m, title: baseTitle }));
-  }, [showToast]);
+    // Default Artist to the uploaded audio source name unless user manually edited it
+    const audioSourceName = file.name.replace(/\.[^/.]+$/, '');
+    if (!artistManuallyEdited) {
+      setMetadata((m) => ({ ...m, artist: audioSourceName }));
+    }
+  }, [showToast, artistManuallyEdited]);
 
   const handleRemoveAudio = useCallback(() => {
     if (audioRef.current) {
@@ -181,20 +193,23 @@ export function LrcGeneratorPage({
     setDuration(0);
     setCurrentTime(0);
     setIsPlaying(false);
-  }, []);
+    if (!artistManuallyEdited) {
+      setMetadata((m) => ({ ...m, artist: '' }));
+    }
+  }, [artistManuallyEdited]);
 
   const handleImportTextFile = useCallback((file: File) => {
     const reader = new FileReader();
     reader.onload = () => {
       const content = typeof reader.result === 'string' ? reader.result : '';
-      setRawLyrics(content);
+      updateRawLyrics(content);
       showToast(`Loaded "${file.name}"`, 'success');
     };
     reader.onerror = () => {
       showToast('Failed to read text file.', 'error');
     };
     reader.readAsText(file, 'UTF-8');
-  }, [showToast]);
+  }, [showToast, updateRawLyrics]);
 
   const togglePlay = useCallback(() => {
     const audio = audioRef.current;
@@ -651,7 +666,7 @@ export function LrcGeneratorPage({
                     type="button"
                     className="btn-secondary"
                     style={{ padding: '6px 12px', fontSize: 12 }}
-                    onClick={() => setRawLyrics('')}
+                    onClick={() => updateRawLyrics('')}
                   >
                     Clear
                   </button>
@@ -662,7 +677,7 @@ export function LrcGeneratorPage({
             <textarea
               className="input"
               value={rawLyrics}
-              onChange={(e) => setRawLyrics(e.target.value)}
+              onChange={(e) => updateRawLyrics(e.target.value)}
               placeholder={
                 'Paste your full song lyrics here (one line per lyric, unlimited lines)...\n\n' +
                 'Supports Tamil (தமிழ்), Sanskrit, Hindi, English & all Unicode.\n' +
@@ -712,30 +727,36 @@ export function LrcGeneratorPage({
             {showMetadata && (
               <div style={{
                 display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10,
-                padding: 14, borderRadius: 12,
-                background: 'rgba(255,255,255,0.03)',
+                padding: 14, borderRadius: 14,
+                background: 'rgba(255,255,255,0.035)',
                 border: '1px solid var(--border)',
               }}>
                 <div>
                   <label style={{ display: 'block', fontSize: 11, color: 'var(--text-secondary)', marginBottom: 4 }}>
-                    Title [ti:]
+                    Title [ti:] <span style={{ color: 'var(--text-muted)' }}>(1st lyric line)</span>
                   </label>
                   <input
                     className="input"
                     value={metadata.title}
-                    onChange={(e) => setMetadata({ ...metadata, title: e.target.value })}
-                    placeholder="Song title"
+                    onChange={(e) => {
+                      setTitleManuallyEdited(true);
+                      setMetadata({ ...metadata, title: e.target.value });
+                    }}
+                    placeholder="Auto-filled from 1st lyric line"
                   />
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: 11, color: 'var(--text-secondary)', marginBottom: 4 }}>
-                    Artist [ar:]
+                    Artist [ar:] <span style={{ color: 'var(--text-muted)' }}>(audio source)</span>
                   </label>
                   <input
                     className="input"
                     value={metadata.artist}
-                    onChange={(e) => setMetadata({ ...metadata, artist: e.target.value })}
-                    placeholder="Artist name"
+                    onChange={(e) => {
+                      setArtistManuallyEdited(true);
+                      setMetadata({ ...metadata, artist: e.target.value });
+                    }}
+                    placeholder="Auto-filled from audio file"
                   />
                 </div>
                 <div>
