@@ -1016,11 +1016,11 @@ export function LrcGeneratorPage({
 
             {/* Active Line Banner + Next Line / Convert Button */}
             <div style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+              display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between',
               gap: 16, flexWrap: 'wrap',
               paddingTop: 14, borderTop: '1px solid var(--border)',
             }}>
-              <div style={{ flex: 1, minWidth: 240 }}>
+              <div style={{ flex: 1, minWidth: 260 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
                   <span className="badge badge-purple">
                     Line {activeIdx + 1} / {lines.length}
@@ -1030,8 +1030,14 @@ export function LrcGeneratorPage({
                   </span>
                 </div>
                 <p style={{
-                  margin: 0, fontSize: 17, fontWeight: 700, color: 'var(--text-primary)',
-                  overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                  margin: 0,
+                  fontSize: 17,
+                  fontWeight: 700,
+                  lineHeight: 1.5,
+                  color: 'var(--text-primary)',
+                  whiteSpace: 'pre-wrap',
+                  overflowWrap: 'anywhere',
+                  wordBreak: 'break-word',
                 }}>
                   {lines[activeIdx]?.text || '(instrumental break)'}
                 </p>
@@ -1165,11 +1171,12 @@ export function LrcGeneratorPage({
             </div>
 
             <div style={{
-              maxHeight: 460,
+              maxHeight: '60vh',
+              minHeight: 360,
               overflowY: 'auto',
               display: 'flex',
               flexDirection: 'column',
-              gap: 6,
+              gap: 8,
               paddingRight: 4,
             }}>
               {lines.map((line, idx) => {
@@ -1186,9 +1193,9 @@ export function LrcGeneratorPage({
                     }}
                     style={{
                       display: 'flex',
-                      alignItems: 'center',
+                      alignItems: 'flex-start',
                       gap: 10,
-                      padding: '9px 12px',
+                      padding: '10px 12px',
                       borderRadius: 10,
                       cursor: 'pointer',
                       background: isActive
@@ -1207,7 +1214,7 @@ export function LrcGeneratorPage({
                     }}
                   >
                     <span style={{
-                      width: 30, fontSize: 11, fontWeight: 600,
+                      width: 30, fontSize: 11, fontWeight: 600, paddingTop: 4,
                       color: isActive ? '#67e8f9' : 'var(--text-muted)',
                       textAlign: 'right', flexShrink: 0,
                     }}>
@@ -1276,12 +1283,14 @@ export function LrcGeneratorPage({
 
                         <span style={{
                           flex: 1,
+                          minWidth: 0,
                           fontSize: 14,
+                          lineHeight: 1.55,
                           fontWeight: isActive ? 600 : 400,
                           color: line.text ? (isActive ? '#fff' : 'var(--text-primary)') : 'var(--text-muted)',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
+                          whiteSpace: 'pre-wrap',
+                          overflowWrap: 'anywhere',
+                          wordBreak: 'break-word',
                         }}>
                           {line.text || '(instrumental break)'}
                         </span>
