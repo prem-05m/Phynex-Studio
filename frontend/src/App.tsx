@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Film, FileText, Home, Sparkles } from 'lucide-react';
+import { Film, FileText, Home, Sparkles, Sliders } from 'lucide-react';
 import { HomePage } from './pages/HomePage';
 import { LrcGeneratorPage } from './pages/LrcGeneratorPage';
+import { AudioEditorPage } from './pages/AudioEditorPage';
 import { Dashboard } from './pages/Dashboard';
 import { UploadPage } from './pages/UploadPage';
 import { EditorPage } from './pages/EditorPage';
@@ -11,7 +12,14 @@ import { useToast } from './hooks/useToast';
 import type { Project, LyricStyle } from './types';
 import { DEFAULT_STYLE } from './types';
 
-type AppPage = 'home' | 'lrc-generator' | 'dashboard' | 'upload' | 'editor' | 'render';
+type AppPage =
+  | 'home'
+  | 'lrc-generator'
+  | 'audio-editor'
+  | 'dashboard'
+  | 'upload'
+  | 'editor'
+  | 'render';
 
 interface AppState {
   page: AppPage;
@@ -69,6 +77,13 @@ export default function App() {
   const isStudioSection =
     page === 'dashboard' || page === 'upload' || page === 'editor' || page === 'render';
 
+  const statusBadgeText =
+    page === 'lrc-generator'
+      ? 'LRC Generator'
+      : page === 'audio-editor'
+        ? 'Audio Suite'
+        : 'Liquid Studio';
+
   return (
     <div style={{ minHeight: '100vh' }}>
       {/* Dynamic Floating Full-Curved Liquid Glass Navbar */}
@@ -122,13 +137,19 @@ export default function App() {
               className={`floating-nav-tab ${page === 'lrc-generator' ? 'active' : ''}`}
               onClick={() => goTo('lrc-generator')}
             >
-              <FileText size={14} /> TXT → LRC
+              <FileText size={14} /> LRC Generator
             </button>
             <button
               className={`floating-nav-tab ${isStudioSection ? 'active' : ''}`}
               onClick={() => goTo('dashboard')}
             >
-              <Film size={14} /> LRC + Audio
+              <Film size={14} /> LRC Video
+            </button>
+            <button
+              className={`floating-nav-tab ${page === 'audio-editor' ? 'active' : ''}`}
+              onClick={() => goTo('audio-editor')}
+            >
+              <Sliders size={14} /> Audio Editor
             </button>
           </div>
 
@@ -191,12 +212,22 @@ export default function App() {
               borderRadius: 9999,
               fontSize: 12,
               fontWeight: 500,
-              color: page === 'lrc-generator' ? '#a5f3fc' : 'var(--text-secondary)',
-              background: page === 'lrc-generator' ? 'rgba(6, 182, 212, 0.12)' : 'rgba(255, 255, 255, 0.04)',
-              border: `1px solid ${page === 'lrc-generator' ? 'rgba(34, 211, 238, 0.28)' : 'rgba(255, 255, 255, 0.08)'}`,
+              color: page === 'audio-editor' ? '#6ee7b7' : page === 'lrc-generator' ? '#a5f3fc' : 'var(--text-secondary)',
+              background: page === 'audio-editor'
+                ? 'rgba(16, 185, 129, 0.12)'
+                : page === 'lrc-generator'
+                  ? 'rgba(6, 182, 212, 0.12)'
+                  : 'rgba(255, 255, 255, 0.04)',
+              border: `1px solid ${
+                page === 'audio-editor'
+                  ? 'rgba(52, 211, 153, 0.3)'
+                  : page === 'lrc-generator'
+                    ? 'rgba(34, 211, 238, 0.28)'
+                    : 'rgba(255, 255, 255, 0.08)'
+              }`,
             }}>
-              <Sparkles size={13} color={page === 'lrc-generator' ? '#22d3ee' : '#c4b5fd'} />
-              <span>{page === 'lrc-generator' ? 'Real-Time LRC Sync' : 'Liquid Studio'}</span>
+              <Sparkles size={13} color={page === 'audio-editor' ? '#6ee7b7' : page === 'lrc-generator' ? '#22d3ee' : '#c4b5fd'} />
+              <span>{statusBadgeText}</span>
             </div>
           )}
         </nav>
@@ -206,14 +237,21 @@ export default function App() {
       <main style={{ paddingTop: 12 }}>
         {page === 'home' && (
           <HomePage
-            onSelectTxtToLrc={() => goTo('lrc-generator')}
-            onSelectLrcAudio={() => goTo('dashboard')}
+            onSelectLrcGenerator={() => goTo('lrc-generator')}
+            onSelectLrcVideo={() => goTo('dashboard')}
+            onSelectAudioEditor={() => goTo('audio-editor')}
           />
         )}
         {page === 'lrc-generator' && (
           <LrcGeneratorPage
             onBackHome={() => goTo('home')}
             onOpenInStudio={handleUploadDone}
+            showToast={showToast}
+          />
+        )}
+        {page === 'audio-editor' && (
+          <AudioEditorPage
+            onBackHome={() => goTo('home')}
             showToast={showToast}
           />
         )}

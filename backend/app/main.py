@@ -6,12 +6,15 @@ Main application entry point.
 import os
 import uuid
 import time
+import shutil
+import subprocess
+import tempfile
 import threading
 import datetime
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, File, UploadFile, HTTPException, BackgroundTasks
+from fastapi import FastAPI, File, Form, UploadFile, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -25,7 +28,13 @@ from app.schemas.schemas import (
 )
 from app.services.lrc_parser import parse_lrc, serialize_lrc, LrcLine
 from app.services.audio_service import get_audio_info
-from app.services.lyric_renderer import LyricStyle
+from app.services.lyric_renderer import (
+    LyricStyle,
+    _create_gradient_background,
+    _darken_overlay,
+    _hex_to_rgb,
+    _resolve_font,
+)
 from app.services.video_renderer import RenderJob, render_video
 from app.services.dependency_service import get_system_health, resolve_ffmpeg_path, resolve_ffprobe_path
 
@@ -524,6 +533,174 @@ def api_serve_audio(project_id: str):
     if not p.audio_path or not p.audio_path.exists():
         raise HTTPException(404, "Audio file not found")
     return FileResponse(str(p.audio_path), media_type="audio/mpeg")
+
+
+# ── Audio Editor Utilities (Audio → Video & MP3) ─────────────────────────────
+
+def _cleanup_dir(path: str) -> None:
+    shutil.rmtree(path, ignore_errors=True)
+
+
+@app.post("/api/audio/to-mp3")
+def api_audio_to_mp3(
+    background_tasks: BackgroundTasks,
+    audio: UploadFile = File(...),
+    bitrate: str = Form("192k"),
+):
+    """Convert any uploaded audio file (e.g. WAV) into a clean MP3 using FFmpeg."""
+    ffmpeg_bin = resolve_ffmpeg_path()
+    if not ffmpeg_bin:
+        raise HTTPException(503, "FFmpeg is not available on the server.")
+
+    tmp_dir = tempfile.mkdtemp(prefix="phynex_mp3_")
+    try:
+        src_ext = Path(audio.filename or "audio.wav").suffix or ".wav"
+        src_path = Path(tmp_dir) / f"input{src_ext}"
+        out_path = Path(tmp_dir) / "output.mp3"
+
+        with open(src_path, "wb") as f:
+            shutil.copyfileobj(audio.file, f)
+
+        safe_bitrate = bitrate if bitrate in {"128k", "192k", "256k", "320k"} else "192k"
+        proc = subprocess.run(
+            [
+                ffmpeg_bin, "-y",
+                "-i", str(src_path),
+                "-vn",
+                "-c:a", "libmp3lame",
+                "-b:a", safe_bitrate,
+                str(out_path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+        if proc.returncode != 0 or not out_path.exists():
+            raise HTTPException(500, f"FFmpeg MP3 conversion failed: {proc.stderr[-300:]}")
+
+        base_name = Path(audio.filename or "audio").stem
+        background_tasks.add_task(_cleanup_dir, tmp_dir)
+        return FileResponse(
+            str(out_path),
+            media_type="audio/mpeg",
+            filename=f"{base_name}.mp3",
+            background=background_tasks,
+        )
+    except HTTPException:
+        _cleanup_dir(tmp_dir)
+        raise
+    except Exception as exc:
+        _cleanup_dir(tmp_dir)
+        raise HTTPException(500, f"Audio conversion failed: {exc}")
+
+
+@app.post("/api/audio/to-video")
+def api_audio_to_video(
+    background_tasks: BackgroundTasks,
+    audio: UploadFile = File(...),
+    cover: Optional[UploadFile] = File(None),
+    title: str = Form(""),
+    subtitle: str = Form(""),
+    bg_color: str = Form("#0b1022"),
+    bg_gradient: str = Form("purple-dark"),
+    text_color: str = Form("#ffffff"),
+    width: int = Form(1920),
+    height: int = Form(1080),
+):
+    """Convert any audio file + optional cover image/title into an H.264/AAC MP4 video."""
+    ffmpeg_bin = resolve_ffmpeg_path()
+    if not ffmpeg_bin:
+        raise HTTPException(503, "FFmpeg is not available on the server.")
+
+    from PIL import Image, ImageDraw
+
+    w = 1920 if width >= 1920 else 1280
+    h = 1080 if height >= 1080 else 720
+    tmp_dir = tempfile.mkdtemp(prefix="phynex_a2v_")
+
+    try:
+        src_ext = Path(audio.filename or "audio.wav").suffix or ".wav"
+        audio_path = Path(tmp_dir) / f"audio{src_ext}"
+        cover_png = Path(tmp_dir) / "cover.png"
+        out_mp4 = Path(tmp_dir) / "output.mp4"
+
+        with open(audio_path, "wb") as f:
+            shutil.copyfileobj(audio.file, f)
+
+        if cover is not None and cover.filename:
+            cover_raw = Path(tmp_dir) / f"raw_cover{Path(cover.filename).suffix or '.png'}"
+            with open(cover_raw, "wb") as f:
+                shutil.copyfileobj(cover.file, f)
+            img = Image.open(cover_raw).convert("RGB").resize((w, h), Image.Resampling.LANCZOS)
+            frame = _darken_overlay(img, 0.42 if (title.strip() or subtitle.strip()) else 0.0)
+        elif bg_gradient and bg_gradient != "solid":
+            frame = _create_gradient_background(w, h, bg_gradient)
+        else:
+            frame = Image.new("RGB", (w, h), _hex_to_rgb(bg_color))
+
+        draw = ImageDraw.Draw(frame, "RGBA")
+        clean_title = title.strip()
+        clean_sub = subtitle.strip()
+        fg = _hex_to_rgb(text_color)
+
+        if clean_title:
+            title_font = _resolve_font("Noto Sans Tamil Bold", int(w * 0.042), clean_title)
+            bbox = draw.textbbox((0, 0), clean_title, font=title_font)
+            tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+            tx = max(40, (w - tw) // 2)
+            ty = (h - th) // 2 - (28 if clean_sub else 0)
+            draw.text((tx + 2, ty + 2), clean_title, font=title_font, fill=(0, 0, 0, 170))
+            draw.text((tx, ty), clean_title, font=title_font, fill=fg)
+
+        if clean_sub:
+            sub_font = _resolve_font("Noto Sans Tamil", int(w * 0.023), clean_sub)
+            bbox = draw.textbbox((0, 0), clean_sub, font=sub_font)
+            sw = bbox[2] - bbox[0]
+            sx = max(40, (w - sw) // 2)
+            sy = (h // 2) + (38 if clean_title else -16)
+            draw.text((sx + 1, sy + 1), clean_sub, font=sub_font, fill=(0, 0, 0, 160))
+            draw.text((sx, sy), clean_sub, font=sub_font, fill=(*fg, 220))
+
+        frame.save(str(cover_png), format="PNG")
+
+        proc = subprocess.run(
+            [
+                ffmpeg_bin, "-y",
+                "-loop", "1",
+                "-framerate", "2",
+                "-i", str(cover_png),
+                "-i", str(audio_path),
+                "-c:v", "libx264",
+                "-tune", "stillimage",
+                "-preset", "veryfast",
+                "-pix_fmt", "yuv420p",
+                "-c:a", "aac",
+                "-b:a", "192k",
+                "-shortest",
+                "-movflags", "+faststart",
+                str(out_mp4),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+        if proc.returncode != 0 or not out_mp4.exists():
+            raise HTTPException(500, f"FFmpeg video render failed: {proc.stderr[-300:]}")
+
+        base_name = Path(audio.filename or "audio").stem
+        background_tasks.add_task(_cleanup_dir, tmp_dir)
+        return FileResponse(
+            str(out_mp4),
+            media_type="video/mp4",
+            filename=f"{base_name}.mp4",
+            background=background_tasks,
+        )
+    except HTTPException:
+        _cleanup_dir(tmp_dir)
+        raise
+    except Exception as exc:
+        _cleanup_dir(tmp_dir)
+        raise HTTPException(500, f"Audio to video conversion failed: {exc}")
 
 
 # ── Health check ──────────────────────────────────────────────────────────────

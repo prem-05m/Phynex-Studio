@@ -569,3 +569,25 @@ input[type="range"]:hover::-webkit-slider-thumb {
 .toast-success { background: rgba(16, 185, 129, 0.2); border: 1px solid rgba(16, 185, 129, 0.38); color: #a7f3d0; }
 .toast-error   { background: rgba(239, 68, 68, 0.2);  border: 1px solid rgba(239, 68, 68, 0.38);  color: #fecaca; }
 .toast-info    { background: rgba(6, 182, 212, 0.2);  border: 1px solid rgba(6, 182, 212, 0.38);  color: #a5f3fc; }
+
+/* ── Real-Time LRC Sync Split Layout ───────────────────────────────────── */
+.lrc-sync-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 370px;
+  gap: 18px;
+  align-items: start;
+}
+
+.lrc-sync-sidebar {
+  position: sticky;
+  top: 84px;
+}
+
+@media (max-width: 960px) {
+  .lrc-sync-layout {
+    grid-template-columns: 1fr;
+  }
+  .lrc-sync-sidebar {
+    position: static;
+  }
+}

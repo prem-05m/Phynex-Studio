@@ -539,7 +539,7 @@ export function LrcGeneratorPage({
       const lrcBlob = new Blob([generatedLrc], { type: 'text/plain;charset=utf-8' });
       const lrcFile = new File([lrcBlob], baseName, { type: 'text/plain' });
       const project = await uploadFiles(project_id, audioFile, lrcFile);
-      showToast('Project created in LRC + Audio Studio!', 'success');
+      showToast('Project created in LRC Video Studio!', 'success');
       onOpenInStudio(project);
     } catch {
       showToast('Failed to send to Video Studio. Make sure backend server is running.', 'error');
@@ -552,7 +552,15 @@ export function LrcGeneratorPage({
   const canStart = parsedPreviewCount > 0 && !!audioObjectUrl;
 
   return (
-    <div style={{ maxWidth: 1120, margin: '0 auto', padding: '28px 24px 64px' }} className="fade-in">
+    <div
+      style={{
+        maxWidth: stage === 'syncing' ? 'none' : 1120,
+        width: '100%',
+        margin: '0 auto',
+        padding: stage === 'syncing' ? '14px 20px 24px' : '28px 24px 64px',
+      }}
+      className="fade-in"
+    >
       {/* Hidden persistent audio element for real-time playback across all stages */}
       {audioObjectUrl && (
         <audio
@@ -592,7 +600,7 @@ export function LrcGeneratorPage({
           </button>
           <div>
             <h1 style={{ fontSize: 22, margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span className="gradient-text">TXT → LRC</span> Generator
+              <span className="gradient-text">LRC Generator</span>
             </h1>
             <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
               Real-time lyric synchronization · Unlimited lines &amp; songs
@@ -953,290 +961,47 @@ export function LrcGeneratorPage({
       )}
 
       {/* ══════════════════════════════════════════════════════════════════ */}
-      {/* STAGE 2: REAL-TIME SYNC WORKSPACE                                */}
+      {/* STAGE 2: REAL-TIME SYNC WORKSPACE (Full-Screen Lyrics + Right Controls) */}
       {/* ══════════════════════════════════════════════════════════════════ */}
       {stage === 'syncing' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {/* Sticky Player & Sync Action Deck */}
+        <div className="lrc-sync-layout">
+          {/* LEFT: Full-Screen Lyrics Timeline (Active Line Centered) */}
           <div
-            className="glass-card-accent"
+            className="glass-card"
             style={{
-              padding: '18px 22px',
-              position: 'sticky',
-              top: 84,
-              zIndex: 40,
-              background: 'linear-gradient(145deg, rgba(22, 26, 48, 0.78) 0%, rgba(12, 16, 32, 0.82) 100%)',
-              backdropFilter: 'blur(32px) saturate(200%)',
+              padding: '16px 18px',
+              display: 'flex',
+              flexDirection: 'column',
+              height: 'calc(100vh - 154px)',
+              minHeight: 480,
             }}
           >
-            {/* Audio Transport Row */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
-              <button
-                type="button"
-                className="btn-secondary"
-                style={{ padding: '8px 10px' }}
-                onClick={() => seekTo(currentTime - 5)}
-                title="Rewind 5s"
-              >
-                <SkipBack size={15} />
-              </button>
-              <button
-                type="button"
-                className="btn-primary"
-                style={{ padding: '8px 16px' }}
-                onClick={togglePlay}
-              >
-                {isPlaying ? <><Pause size={15} /> Pause</> : <><Play size={15} /> Play</>}
-              </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                style={{ padding: '8px 10px' }}
-                onClick={() => seekTo(currentTime + 5)}
-                title="Forward 5s"
-              >
-                <SkipForward size={15} />
-              </button>
-
-              {/* Live Time Clock */}
-              <div style={{
-                fontFamily: 'monospace', fontSize: 15, fontWeight: 700,
-                padding: '6px 12px', borderRadius: 8,
-                background: 'rgba(6, 182, 212, 0.1)',
-                border: '1px solid rgba(6, 182, 212, 0.25)',
-                color: '#67e8f9',
-                minWidth: 168, textAlign: 'center',
-              }}>
-                {formatClockMs(currentTime)} <span style={{ color: 'var(--text-muted)' }}>/ {formatClockMs(duration)}</span>
-              </div>
-
-              {/* Timeline Scrubber */}
-              <div style={{ flex: 1, minWidth: 160 }}>
-                <input
-                  type="range"
-                  min={0}
-                  max={duration || 1}
-                  step={0.02}
-                  value={currentTime}
-                  onChange={(e) => seekTo(parseFloat(e.target.value))}
-                />
-              </div>
-
-              {/* Speed */}
-              <select
-                className="input"
-                value={playbackRate}
-                onChange={(e) => setPlaybackRate(parseFloat(e.target.value))}
-                style={{ width: 82, padding: '6px 8px', fontSize: 12 }}
-                title="Playback speed"
-              >
-                {PLAYBACK_RATES.map((r) => (
-                  <option key={r} value={r}>{r}x</option>
-                ))}
-              </select>
-
-              {/* Volume */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: 96 }}>
-                <Volume2 size={15} color="var(--text-secondary)" />
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={volume}
-                  onChange={(e) => setVolume(parseFloat(e.target.value))}
-                />
-              </div>
-            </div>
-
-            {/* Selected Audio Info + Next Line / Convert Button */}
             <div style={{
               display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-              gap: 16, flexWrap: 'wrap',
-              paddingTop: 14, borderTop: '1px solid var(--border)',
-            }}>
-              <div style={{ flex: 1, minWidth: 260, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <span className="badge badge-purple">
-                    Line {activeIdx + 1} / {lines.length}
-                  </span>
-                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                    {stampedCount} of {lines.length} lines timed
-                  </span>
-                </div>
-
-                {audioFile && (
-                  <div style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    padding: '7px 12px',
-                    borderRadius: 12,
-                    background: 'rgba(255, 255, 255, 0.05)',
-                    border: '1px solid rgba(255, 255, 255, 0.1)',
-                    maxWidth: '100%',
-                    width: 'fit-content',
-                  }}>
-                    <FileAudio size={16} color="#67e8f9" style={{ flexShrink: 0 }} />
-                    <span style={{
-                      fontSize: 13,
-                      fontWeight: 600,
-                      color: 'var(--text-primary)',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                      maxWidth: 320,
-                    }}>
-                      {audioFile.name}
-                    </span>
-                    <span className="badge badge-blue" style={{ textTransform: 'none', fontSize: 11 }}>
-                      {formatBytes(audioFile.size)}
-                    </span>
-                    {duration > 0 && (
-                      <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontFamily: 'monospace' }}>
-                        {formatClockMs(duration)}
-                      </span>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  disabled={activeIdx <= 0}
-                  onClick={handlePrevLine}
-                  style={{ padding: '11px 16px' }}
-                  title="Go back to previous line (Up Arrow)"
-                >
-                  <ArrowLeft size={15} /> Prev Line
-                </button>
-
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={stampCurrentLine}
-                  style={{ padding: '11px 16px' }}
-                  title="Update current line timestamp to current audio time (Shortcut: R)"
-                >
-                  <Clock size={15} color="#22d3ee" /> Re-stamp Current
-                </button>
-
-                {!isLastLine ? (
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    onClick={handleNextLine}
-                    style={{
-                      padding: '12px 28px',
-                      fontSize: 15,
-                      background: 'linear-gradient(135deg, #06b6d4, #3b82f6)',
-                      boxShadow: '0 8px 24px rgba(6, 182, 212, 0.3)',
-                    }}
-                  >
-                    Next Line <ArrowRight size={17} />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    onClick={handleConvertToLrc}
-                    style={{
-                      padding: '12px 28px',
-                      fontSize: 15,
-                      background: 'linear-gradient(135deg, #10b981, #059669)',
-                      boxShadow: '0 8px 24px rgba(16, 185, 129, 0.35)',
-                    }}
-                  >
-                    <Check size={17} /> Convert as .lrc file
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Keyboard Shortcut Hints + Options */}
-            <div style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-              flexWrap: 'wrap', gap: 12, marginTop: 12, fontSize: 12, color: 'var(--text-muted)',
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--text-secondary)' }}>
-                  <Keyboard size={13} /> Shortcuts:
-                </span>
-                <span><code>Enter</code> / <code>↓</code> Next Line</span>
-                <span><code>↑</code> Prev Line</span>
-                <span><code>R</code> Re-stamp Current</span>
-                <span><code>Space</code> {spacebarNextLine ? 'Next Line' : 'Play / Pause'}</span>
-              </div>
-
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: 'var(--text-secondary)' }}>
-                <input
-                  type="checkbox"
-                  checked={spacebarNextLine}
-                  onChange={(e) => setSpacebarNextLine(e.target.checked)}
-                />
-                Use Spacebar for Next Line
-              </label>
-            </div>
-          </div>
-
-          {/* All Lines Sync List */}
-          <div className="glass-card" style={{ padding: 20 }}>
-            <div style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-              flexWrap: 'wrap', gap: 10, marginBottom: 14,
+              flexWrap: 'wrap', gap: 10, marginBottom: 12, flexShrink: 0,
             }}>
               <div>
                 <h2 style={{ fontSize: 16, margin: 0 }}>Lyrics Timeline ({lines.length} lines)</h2>
                 <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
-                  Click any line to select it, edit text/timestamps inline, or stamp exact audio time.
+                  Active line stays centered · Click any line to select, edit multi-line text, or stamp timestamp
                 </p>
               </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Shift all:</span>
-                {[-0.5, -0.1, 0.1, 0.5].map((delta) => (
-                  <button
-                    key={delta}
-                    type="button"
-                    className="btn-secondary"
-                    style={{ padding: '5px 10px', fontSize: 12 }}
-                    onClick={() => handleGlobalOffset(delta)}
-                  >
-                    {delta > 0 ? `+${delta}s` : `${delta}s`}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  style={{ padding: '5px 12px', fontSize: 12 }}
-                  onClick={handleResetSync}
-                >
-                  <RotateCcw size={12} /> Reset Sync
-                </button>
-                {!isLastLine && stampedCount > 0 && (
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    style={{ padding: '5px 12px', fontSize: 12, borderColor: 'rgba(16,185,129,0.4)', color: '#6ee7b7' }}
-                    onClick={handleConvertToLrc}
-                  >
-                    Convert Now
-                  </button>
-                )}
-              </div>
+              <span className="badge badge-purple">
+                Line {activeIdx + 1} / {lines.length}
+              </span>
             </div>
 
             <div style={{
-              maxHeight: '60vh',
-              minHeight: 360,
+              flex: 1,
               overflowY: 'auto',
               display: 'flex',
               flexDirection: 'column',
               gap: 8,
-              paddingRight: 4,
+              paddingRight: 6,
             }}>
+              {/* Top spacer so Line 1 can scroll to vertical center */}
+              <div style={{ minHeight: '28vh', flexShrink: 0 }} />
+
               {lines.map((line, idx) => {
                 const isActive = idx === activeIdx;
                 const isEditing = editingLineId === line.id;
@@ -1253,26 +1018,27 @@ export function LrcGeneratorPage({
                       display: 'flex',
                       alignItems: 'flex-start',
                       gap: 10,
-                      padding: '10px 12px',
-                      borderRadius: 10,
+                      padding: isActive ? '14px 16px' : '10px 12px',
+                      borderRadius: 14,
                       cursor: 'pointer',
                       background: isActive
-                        ? 'rgba(6, 182, 212, 0.14)'
+                        ? 'linear-gradient(135deg, rgba(6, 182, 212, 0.2), rgba(139, 92, 246, 0.16))'
                         : isStamped
                           ? 'rgba(16, 185, 129, 0.05)'
                           : 'rgba(255, 255, 255, 0.025)',
                       border: `1px solid ${
                         isActive
-                          ? 'rgba(6, 182, 212, 0.5)'
+                          ? 'rgba(34, 211, 238, 0.65)'
                           : isStamped
                             ? 'rgba(16, 185, 129, 0.2)'
                             : 'var(--border)'
                       }`,
-                      transition: 'background 0.15s, border-color 0.15s',
+                      boxShadow: isActive ? '0 8px 28px rgba(6, 182, 212, 0.18)' : 'none',
+                      transition: 'background 0.15s, border-color 0.15s, padding 0.15s',
                     }}
                   >
                     <span style={{
-                      width: 30, fontSize: 11, fontWeight: 600, paddingTop: 4,
+                      width: 34, fontSize: 11, fontWeight: 700, paddingTop: 4,
                       color: isActive ? '#67e8f9' : 'var(--text-muted)',
                       textAlign: 'right', flexShrink: 0,
                     }}>
@@ -1364,9 +1130,9 @@ export function LrcGeneratorPage({
                         <span style={{
                           flex: 1,
                           minWidth: 0,
-                          fontSize: 14,
+                          fontSize: isActive ? 16 : 14,
                           lineHeight: 1.55,
-                          fontWeight: isActive ? 600 : 400,
+                          fontWeight: isActive ? 700 : 400,
                           color: line.text ? (isActive ? '#fff' : 'var(--text-primary)') : 'var(--text-muted)',
                           whiteSpace: 'pre-wrap',
                           overflowWrap: 'anywhere',
@@ -1453,8 +1219,284 @@ export function LrcGeneratorPage({
                   </div>
                 );
               })}
+
+              {/* Bottom spacer so the last line can also sit at vertical center */}
+              <div style={{ minHeight: '32vh', flexShrink: 0 }} />
             </div>
           </div>
+
+          {/* RIGHT: All Sync Controllers Panel */}
+          <aside
+            className="glass-card-accent lrc-sync-sidebar"
+            style={{
+              padding: 18,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+            }}
+          >
+            {/* Audio File Name + Size Pill */}
+            {audioFile && (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '10px 12px',
+                borderRadius: 14,
+                background: 'rgba(255, 255, 255, 0.05)',
+                border: '1px solid rgba(255, 255, 255, 0.1)',
+              }}>
+                <FileAudio size={18} color="#67e8f9" style={{ flexShrink: 0 }} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'var(--text-primary)',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}>
+                    {audioFile.name}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
+                    {formatBytes(audioFile.size)}
+                    {duration > 0 ? ` · ${formatClockMs(duration)}` : ''}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Live Clock */}
+            <div style={{
+              fontFamily: 'monospace',
+              fontSize: 22,
+              fontWeight: 700,
+              padding: '10px 14px',
+              borderRadius: 14,
+              background: 'rgba(6, 182, 212, 0.1)',
+              border: '1px solid rgba(6, 182, 212, 0.28)',
+              color: '#67e8f9',
+              textAlign: 'center',
+            }}>
+              {formatClockMs(currentTime)} <span style={{ color: 'var(--text-muted)', fontSize: 15 }}>/ {formatClockMs(duration)}</span>
+            </div>
+
+            {/* Scrubber */}
+            <input
+              type="range"
+              min={0}
+              max={duration || 1}
+              step={0.02}
+              value={currentTime}
+              onChange={(e) => seekTo(parseFloat(e.target.value))}
+            />
+
+            {/* Transport Buttons */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr auto', gap: 8 }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ padding: '9px 12px' }}
+                onClick={() => seekTo(currentTime - 5)}
+                title="Rewind 5s"
+              >
+                <SkipBack size={15} />
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ justifyContent: 'center', padding: '9px 16px' }}
+                onClick={togglePlay}
+              >
+                {isPlaying ? <><Pause size={15} /> Pause</> : <><Play size={15} /> Play</>}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ padding: '9px 12px' }}
+                onClick={() => seekTo(currentTime + 5)}
+                title="Forward 5s"
+              >
+                <SkipForward size={15} />
+              </button>
+            </div>
+
+            {/* Speed & Volume */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <select
+                className="input"
+                value={playbackRate}
+                onChange={(e) => setPlaybackRate(parseFloat(e.target.value))}
+                style={{ width: 82, padding: '6px 8px', fontSize: 12 }}
+                title="Playback speed"
+              >
+                {PLAYBACK_RATES.map((r) => (
+                  <option key={r} value={r}>{r}x</option>
+                ))}
+              </select>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
+                <Volume2 size={15} color="var(--text-secondary)" />
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={volume}
+                  onChange={(e) => setVolume(parseFloat(e.target.value))}
+                />
+              </div>
+            </div>
+
+            {/* Sync Status + Primary Sync Buttons */}
+            <div style={{
+              paddingTop: 12,
+              borderTop: '1px solid var(--border)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span className="badge badge-purple">Line {activeIdx + 1} / {lines.length}</span>
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  {stampedCount} of {lines.length} timed
+                </span>
+              </div>
+
+              {!isLastLine ? (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={handleNextLine}
+                  style={{
+                    width: '100%',
+                    justifyContent: 'center',
+                    padding: '14px 20px',
+                    fontSize: 16,
+                    background: 'linear-gradient(135deg, #06b6d4, #3b82f6)',
+                    boxShadow: '0 8px 24px rgba(6, 182, 212, 0.3)',
+                  }}
+                >
+                  Next Line <ArrowRight size={18} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={handleConvertToLrc}
+                  style={{
+                    width: '100%',
+                    justifyContent: 'center',
+                    padding: '14px 20px',
+                    fontSize: 16,
+                    background: 'linear-gradient(135deg, #10b981, #059669)',
+                    boxShadow: '0 8px 24px rgba(16, 185, 129, 0.35)',
+                  }}
+                >
+                  <Check size={18} /> Convert as .lrc file
+                </button>
+              )}
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={activeIdx <= 0}
+                  onClick={handlePrevLine}
+                  style={{ justifyContent: 'center', padding: '9px 10px', fontSize: 13 }}
+                  title="Go back to previous line (Up Arrow)"
+                >
+                  <ArrowLeft size={14} /> Prev Line
+                </button>
+
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={stampCurrentLine}
+                  style={{ justifyContent: 'center', padding: '9px 10px', fontSize: 13 }}
+                  title="Update current line timestamp (Shortcut: R)"
+                >
+                  <Clock size={14} color="#22d3ee" /> Re-stamp
+                </button>
+              </div>
+            </div>
+
+            {/* Global Offset Shift & Reset */}
+            <div style={{
+              paddingTop: 12,
+              borderTop: '1px solid var(--border)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Shift all:</span>
+                <div style={{ display: 'flex', gap: 4 }}>
+                  {[-0.5, -0.1, 0.1, 0.5].map((delta) => (
+                    <button
+                      key={delta}
+                      type="button"
+                      className="btn-secondary"
+                      style={{ padding: '4px 8px', fontSize: 11 }}
+                      onClick={() => handleGlobalOffset(delta)}
+                    >
+                      {delta > 0 ? `+${delta}s` : `${delta}s`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ flex: 1, justifyContent: 'center', padding: '7px 10px', fontSize: 12 }}
+                  onClick={handleResetSync}
+                >
+                  <RotateCcw size={12} /> Reset Sync
+                </button>
+                {!isLastLine && stampedCount > 0 && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ flex: 1, justifyContent: 'center', padding: '7px 10px', fontSize: 12, borderColor: 'rgba(16,185,129,0.4)', color: '#6ee7b7' }}
+                    onClick={handleConvertToLrc}
+                  >
+                    Convert Now
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Keyboard Shortcuts */}
+            <div style={{
+              paddingTop: 10,
+              borderTop: '1px solid var(--border)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+              fontSize: 11,
+              color: 'var(--text-muted)',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--text-secondary)' }}>
+                  <Keyboard size={12} /> Shortcuts:
+                </span>
+                <span><code>Enter</code> / <code>↓</code> Next</span>
+                <span><code>↑</code> Prev</span>
+                <span><code>R</code> Re-stamp</span>
+                <span><code>Space</code> {spacebarNextLine ? 'Next' : 'Play/Pause'}</span>
+              </div>
+
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: 'var(--text-secondary)', fontSize: 12 }}>
+                <input
+                  type="checkbox"
+                  checked={spacebarNextLine}
+                  onChange={(e) => setSpacebarNextLine(e.target.checked)}
+                />
+                Use Spacebar for Next Line
+              </label>
+            </div>
+          </aside>
         </div>
       )}
 
@@ -1571,7 +1613,7 @@ export function LrcGeneratorPage({
                 {sendingToStudio ? (
                   <><div className="spinner" style={{ width: 14, height: 14 }} /> Opening Video Studio…</>
                 ) : (
-                  <><Film size={15} /> Open in LRC + Audio Video Studio →</>
+                  <><Film size={15} /> Open in LRC Video Studio →</>
                 )}
               </button>
             </div>
