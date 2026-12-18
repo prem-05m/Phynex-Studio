@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Film, FileText, Home, Sparkles, Sliders } from 'lucide-react';
+import { Film, FileText, Home, Sparkles, Sliders, WifiOff } from 'lucide-react';
 import { HomePage } from './pages/HomePage';
 import { LrcGeneratorPage } from './pages/LrcGeneratorPage';
 import { AudioEditorPage } from './pages/AudioEditorPage';
@@ -31,6 +31,9 @@ interface AppState {
 export default function App() {
   const { toasts, show: showToast, dismiss } = useToast();
   const [scrolled, setScrolled] = useState(false);
+  const [isOnline, setIsOnline] = useState(
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  );
   const [state, setState] = useState<AppState>({
     page: 'home',
     projectId: null,
@@ -40,8 +43,16 @@ export default function App() {
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 18);
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
   }, []);
 
   function goTo(page: AppPage, projectId?: string, project?: Project) {
@@ -202,6 +213,22 @@ export default function App() {
                   <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>Export</span>
                 </>
               )}
+            </div>
+          ) : !isOnline ? (
+            <div style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 14px',
+              borderRadius: 9999,
+              fontSize: 12,
+              fontWeight: 500,
+              color: '#fcd34d',
+              background: 'rgba(245, 158, 11, 0.14)',
+              border: '1px solid rgba(245, 158, 11, 0.35)',
+            }}>
+              <WifiOff size={13} color="#fcd34d" />
+              <span>Offline · Local Tools Ready</span>
             </div>
           ) : (
             <div style={{

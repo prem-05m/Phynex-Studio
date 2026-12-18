@@ -172,7 +172,7 @@ export async function convertAudioToVideo(params: {
 // ── Health ────────────────────────────────────────────────────────────────
 
 export async function checkHealth(): Promise<HealthData> {
-  const res = await api.get('/health');
+  const res = await api.get('/health', { timeout: 6000 });
   return res.data;
 }
 

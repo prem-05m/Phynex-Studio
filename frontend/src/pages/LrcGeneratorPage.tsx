@@ -38,6 +38,12 @@ import {
   type LrcGenMetadata,
   type SyncLine,
 } from '../utils/lrc';
+import {
+  clearLrcSyncDraft,
+  loadLrcSyncDraft,
+  saveLrcSyncDraft,
+  type LrcSyncDraft,
+} from '../utils/lrcDraftDb';
 
 interface LrcGeneratorPageProps {
   onBackHome: () => void;
@@ -91,11 +97,16 @@ export function LrcGeneratorPage({
   const [generatedLrc, setGeneratedLrc] = useState('');
   const [copied, setCopied] = useState(false);
   const [sendingToStudio, setSendingToStudio] = useState(false);
+  const [hasCompleted, setHasCompleted] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
   const txtInputRef = useRef<HTMLInputElement | null>(null);
   const activeRowRef = useRef<HTMLDivElement | null>(null);
+  const draftLoadedRef = useRef(false);
+  const completedClearedRef = useRef(false);
+  const pendingSeekRef = useRef<number | null>(null);
+  const latestDraftRef = useRef<LrcSyncDraft | null>(null);
 
   // Clean up object URL on unmount or replacement
   useEffect(() => {
@@ -105,6 +116,122 @@ export function LrcGeneratorPage({
       }
     };
   }, [audioObjectUrl]);
+
+  // Restore saved LRC sync session (song audio + lyrics + timestamps + position) on mount
+  useEffect(() => {
+    let cancelled = false;
+    loadLrcSyncDraft().then((draft) => {
+      if (cancelled) return;
+      if (
+        draft &&
+        (draft.rawLyrics.trim() || draft.audioBlob || draft.lines.length > 0 || draft.stage !== 'setup')
+      ) {
+        setStage(draft.stage);
+        setRawLyrics(draft.rawLyrics);
+        setKeepBlankLines(draft.keepBlankLines);
+        setMetadata(draft.metadata);
+        setShowMetadata(draft.showMetadata);
+        setTitleManuallyEdited(draft.titleManuallyEdited);
+        setArtistManuallyEdited(draft.artistManuallyEdited);
+        setLines(draft.lines);
+        setActiveIdx(Math.min(draft.activeIdx, Math.max(0, draft.lines.length - 1)));
+        setPlaybackRate(draft.playbackRate || 1);
+        setVolume(draft.volume ?? 1);
+        setSpacebarNextLine(draft.spacebarNextLine);
+        setGeneratedLrc(draft.generatedLrc);
+
+        if (draft.audioBlob) {
+          const restoredFile = new File(
+            [draft.audioBlob],
+            draft.audioName || 'audio.mp3',
+            { type: draft.audioType || draft.audioBlob.type || 'audio/mpeg' },
+          );
+          const url = URL.createObjectURL(restoredFile);
+          pendingSeekRef.current = draft.currentTime || 0;
+          setAudioFile(restoredFile);
+          setAudioObjectUrl(url);
+          setCurrentTime(draft.currentTime || 0);
+        }
+
+        if (draft.stage === 'syncing' || draft.stage === 'converted') {
+          showToast('Resumed your saved LRC sync session.', 'info');
+        }
+      }
+      draftLoadedRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [showToast]);
+
+  // Keep latest draft snapshot up to date for auto-save & unmount save
+  useEffect(() => {
+    latestDraftRef.current = {
+      stage,
+      rawLyrics,
+      keepBlankLines,
+      metadata,
+      showMetadata,
+      titleManuallyEdited,
+      artistManuallyEdited,
+      lines,
+      activeIdx,
+      currentTime,
+      playbackRate,
+      volume,
+      spacebarNextLine,
+      generatedLrc,
+      audioBlob: audioFile,
+      audioName: audioFile?.name ?? null,
+      audioType: audioFile?.type ?? null,
+      updatedAt: Date.now(),
+    };
+
+    if (!draftLoadedRef.current || completedClearedRef.current) return;
+    const hasContent = Boolean(rawLyrics.trim() || audioFile || lines.length > 0);
+    if (!hasContent) return;
+
+    const timer = window.setTimeout(() => {
+      if (latestDraftRef.current && !completedClearedRef.current) {
+        saveLrcSyncDraft(latestDraftRef.current);
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [
+    stage,
+    rawLyrics,
+    keepBlankLines,
+    metadata,
+    showMetadata,
+    titleManuallyEdited,
+    artistManuallyEdited,
+    lines,
+    activeIdx,
+    currentTime,
+    playbackRate,
+    volume,
+    spacebarNextLine,
+    generatedLrc,
+    audioFile,
+  ]);
+
+  // Save immediately when leaving the page (unmount) or closing tab
+  useEffect(() => {
+    const flushSave = () => {
+      if (!draftLoadedRef.current || completedClearedRef.current) return;
+      const snap = latestDraftRef.current;
+      if (!snap) return;
+      if (snap.rawLyrics.trim() || snap.audioBlob || snap.lines.length > 0) {
+        const exactTime = audioRef.current ? audioRef.current.currentTime : snap.currentTime;
+        saveLrcSyncDraft({ ...snap, currentTime: exactTime, updatedAt: Date.now() });
+      }
+    };
+    window.addEventListener('beforeunload', flushSave);
+    return () => {
+      window.removeEventListener('beforeunload', flushSave);
+      flushSave();
+    };
+  }, []);
 
   // Smooth 60fps real-time clock while audio plays
   useEffect(() => {
@@ -153,6 +280,8 @@ export function LrcGeneratorPage({
   }, [rawLyrics, keepBlankLines]);
 
   const updateRawLyrics = useCallback((nextText: string) => {
+    completedClearedRef.current = false;
+    setHasCompleted(false);
     setRawLyrics(nextText);
     if (!titleManuallyEdited) {
       const firstLine = parseLyricsInput(nextText, false)[0]?.text ?? '';
@@ -165,6 +294,9 @@ export function LrcGeneratorPage({
       showToast('Please select a valid audio file (MP3, WAV, M4A, OGG, FLAC, etc.).', 'error');
       return;
     }
+    completedClearedRef.current = false;
+    setHasCompleted(false);
+    pendingSeekRef.current = null;
     setAudioObjectUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return URL.createObjectURL(file);
@@ -246,6 +378,9 @@ export function LrcGeneratorPage({
     audio.currentTime = 0;
     setCurrentTime(0);
 
+    completedClearedRef.current = false;
+    setHasCompleted(false);
+
     // Stamp line 1 at 00:00.00 when starting song + lyrics together
     const initialLines = parsed.map((line, idx) =>
       idx === 0 ? { ...line, timeSeconds: 0 } : line,
@@ -302,6 +437,8 @@ export function LrcGeneratorPage({
       audioRef.current.pause();
     }
     const content = buildLrcContent(lines, metadata, true);
+    completedClearedRef.current = false;
+    setHasCompleted(false);
     setGeneratedLrc(content);
     setStage('converted');
     showToast('Converted to .lrc file successfully!', 'success');
@@ -509,10 +646,40 @@ export function LrcGeneratorPage({
     [convertedPreviewLines, previewActiveIdx],
   );
 
+  const handleClearDraftAndStartNew = useCallback(async () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+    }
+    completedClearedRef.current = true;
+    pendingSeekRef.current = null;
+    await clearLrcSyncDraft();
+    setAudioObjectUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setAudioFile(null);
+    setDuration(0);
+    setCurrentTime(0);
+    setIsPlaying(false);
+    setRawLyrics('');
+    setLines([]);
+    setActiveIdx(0);
+    setGeneratedLrc('');
+    setMetadata({ title: '', artist: '', album: '', by: '' });
+    setTitleManuallyEdited(false);
+    setArtistManuallyEdited(false);
+    setHasCompleted(false);
+    setStage('setup');
+    showToast('Cleared session. Ready for a new song!', 'info');
+  }, [showToast]);
+
   const handleDownloadLrc = () => {
     const baseName = metadata.title.trim() || audioFile?.name || 'lyrics';
     downloadLrcFile(generatedLrc, baseName);
-    showToast('Downloaded .lrc file!', 'success');
+    completedClearedRef.current = true;
+    setHasCompleted(true);
+    clearLrcSyncDraft();
+    showToast('Downloaded .lrc file! Saved draft cleared.', 'success');
   };
 
   const handleCopyLrc = async () => {
@@ -567,7 +734,16 @@ export function LrcGeneratorPage({
           ref={audioRef}
           src={audioObjectUrl}
           preload="auto"
-          onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
+          onLoadedMetadata={(e) => {
+            const dur = e.currentTarget.duration || 0;
+            setDuration(dur);
+            if (pendingSeekRef.current !== null) {
+              const target = Math.max(0, Math.min(dur || pendingSeekRef.current, pendingSeekRef.current));
+              e.currentTarget.currentTime = target;
+              setCurrentTime(target);
+              pendingSeekRef.current = null;
+            }
+          }}
           onDurationChange={(e) => setDuration(e.currentTarget.duration || 0)}
           onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
           onPlay={() => setIsPlaying(true)}
@@ -590,6 +766,8 @@ export function LrcGeneratorPage({
                 if (audioRef.current) audioRef.current.pause();
                 setStage('setup');
               } else if (stage === 'converted') {
+                completedClearedRef.current = false;
+                setHasCompleted(false);
                 setStage('syncing');
               } else {
                 onBackHome();
@@ -608,8 +786,19 @@ export function LrcGeneratorPage({
           </div>
         </div>
 
-        {/* Stage Stepper */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+        {/* Stage Stepper + Clear Draft */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, flexWrap: 'wrap' }}>
+          {(rawLyrics.trim() || audioFile || lines.length > 0) && (
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ padding: '5px 12px', fontSize: 12 }}
+              onClick={handleClearDraftAndStartNew}
+              title="Clear saved song and start fresh"
+            >
+              <Trash2 size={12} /> New Song
+            </button>
+          )}
           {[
             { id: 'setup', label: '1. Lyrics & Audio' },
             { id: 'syncing', label: '2. Real-Time Sync' },
@@ -1592,7 +1781,11 @@ export function LrcGeneratorPage({
                   type="button"
                   className="btn-secondary"
                   style={{ justifyContent: 'center' }}
-                  onClick={() => setStage('syncing')}
+                  onClick={() => {
+                    completedClearedRef.current = false;
+                    setHasCompleted(false);
+                    setStage('syncing');
+                  }}
                 >
                   <Edit3 size={15} /> Adjust Timings
                 </button>
@@ -1616,6 +1809,20 @@ export function LrcGeneratorPage({
                   <><Film size={15} /> Open in LRC Video Studio →</>
                 )}
               </button>
+
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={handleClearDraftAndStartNew}
+                style={{
+                  width: '100%',
+                  justifyContent: 'center',
+                  borderColor: hasCompleted ? 'rgba(16, 185, 129, 0.45)' : undefined,
+                  color: hasCompleted ? '#6ee7b7' : undefined,
+                }}
+              >
+                <RotateCcw size={14} /> {hasCompleted ? 'Completed — Start New Song' : 'Clear & Start New Song'}
+              </button>
             </div>
           </div>
 
@@ -1634,7 +1841,11 @@ export function LrcGeneratorPage({
             <textarea
               className="input"
               value={generatedLrc}
-              onChange={(e) => setGeneratedLrc(e.target.value)}
+              onChange={(e) => {
+                completedClearedRef.current = false;
+                setHasCompleted(false);
+                setGeneratedLrc(e.target.value);
+              }}
               rows={20}
               style={{
                 fontFamily: 'monospace',
